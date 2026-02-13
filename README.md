@@ -15,48 +15,31 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/gaohao-creator/executors"
 )
 
-type Person struct {
-	Name string
-}
-
 func main() {
+	executor := executors.NewPoolScheduleExecutor(executors.WithMaxConcurrent(10))
+	defer executor.Shutdown(context.Background())
 
-	executor := executors.NewPoolExecutorService[Person](executors.WithMaxConcurrent(10))
-
-	callable := executors.CallableFunc[Person](func(ctx context.Context) (Person, error) {
-		time.Sleep(1 * time.Second)
-		return Person{
-			Name: "future",
-		}, nil
-	})
-
-	f1, err := executor.Submit(callable)
+	cancel, err := executor.ScheduleFuncAtCronRate(
+		func(ctx context.Context) {
+			fmt.Println("hello", time.Now().Format(time.RFC3339))
+		},
+		executors.CRONRule{
+			Expr:     "*/1 * * * *",
+			Timezone: "Local",
+		},
+	)
 	if err != nil {
 		panic(err)
 	}
-	// get, block until async task completed
-	got, err := f1.Get(context.Background())
-	if err != nil {
-		panic(err)
-	}
-	println(got.Name)
+	defer cancel()
 
-	f2, _ := executor.Submit(callable)
-	// then, add callback when call succeed
-	f2.Then(func(val Person) {
-		println(val.Name)
-	})
-
-	f3, _ := executor.Submit(callable)
-	// catch, add callback when call failed
-	f3.Catch(func(err error) {
-		println(err.Error())
-	})
+	time.Sleep(3 * time.Minute)
 }
 
 ```
